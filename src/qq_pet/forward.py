@@ -1,0 +1,114 @@
+# 合并转发节点组装：文字卡 / 封面 / 图片 / 视频 / 语音
+
+import logging
+from pathlib import Path
+
+from .config import MediaForwardConfig
+from .media import fetch_bytes
+from .media_parse import KIND_IMAGES, KIND_TEXT, KIND_VIDEO, MediaJob
+
+log = logging.getLogger(__name__)
+
+COVER_FILE = "cover.jpg"
+MAX_TEXT_NODE_CHARS = 20_000
+
+
+def format_duration(seconds: float | None) -> str:
+    if not seconds or seconds <= 0:
+        return ""
+    total = int(round(seconds))
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def build_card(job: MediaJob, config: MediaForwardConfig) -> str:
+    lines: list[str] = []
+    if job.title:
+        lines.append(job.title)
+    if config.show_duration:
+        duration = format_duration(job.duration_s)
+        if duration:
+            lines.append(f"时长 {duration}")
+    if config.show_link:
+        lines.append(job.link.url)
+    return "\n".join(lines)
+
+
+def _node(content: list[dict], nickname: str, pet_uin: int) -> dict:
+    return {
+        "type": "node",
+        "data": {"user_id": pet_uin, "nickname": nickname, "content": content},
+    }
+
+
+def _text_node(text: str, nickname: str, pet_uin: int) -> dict:
+    return _node([{"type": "text", "data": {"text": text}}], nickname, pet_uin)
+
+
+def _image_node(path: Path, summary: str, nickname: str, pet_uin: int) -> dict:
+    segment = {"type": "image", "data": {"file": str(path), "summary": summary}}
+    return _node([segment], nickname, pet_uin)
+
+
+def _cover_path(job: MediaJob) -> Path | None:
+    if not job.cover_url:
+        return None
+    raw = fetch_bytes(job.cover_url)
+    if not raw:
+        log.warning("封面取不到：%s", job.cover_url)
+        return None
+    path = job.work_dir / COVER_FILE
+    try:
+        path.write_bytes(raw)
+    except OSError as exc:
+        log.warning("封面写入失败：%s", exc)
+        return None
+    return path
+
+
+def _chunks(text: str, size: int) -> list[str]:
+    return [text[index : index + size] for index in range(0, len(text), size)]
+
+
+def build_nodes(
+    job: MediaJob,
+    config: MediaForwardConfig,
+    *,
+    pet_uin: int,
+    nickname: str,
+) -> list[dict]:
+    nodes: list[dict] = []
+
+    card = build_card(job, config)
+    if card:
+        nodes.append(_text_node(card, nickname, pet_uin))
+
+    if job.kind == KIND_TEXT:
+        for chunk in _chunks(job.text, MAX_TEXT_NODE_CHARS):
+            nodes.append(_text_node(chunk, nickname, pet_uin))
+        return nodes
+
+    if job.kind == KIND_VIDEO:
+        if config.include_cover:
+            cover = _cover_path(job)
+            if cover is not None:
+                nodes.append(_image_node(cover, "[封面]", nickname, pet_uin))
+        if config.include_video and job.video_path is not None:
+            segment = {"type": "video", "data": {"file": str(job.video_path)}}
+            nodes.append(_node([segment], nickname, pet_uin))
+        return nodes
+
+    if job.kind == KIND_IMAGES:
+        for index, path in enumerate(job.image_paths, start=1):
+            nodes.append(_image_node(path, f"[图片 {index}]", nickname, pet_uin))
+
+    return nodes
+
+
+def build_audio(job: MediaJob) -> list[dict] | None:
+    if job.audio_path is None:
+        return None
+    return [{"type": "record", "data": {"file": str(job.audio_path)}}]

@@ -1,0 +1,46 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# 工具的缓存文件
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+#apikey存放的地方
+.env
+.env.*
+!.env.example
+
+# 本机设置（含群号 / QQ 号，不入库；模板 config.toml.example 随仓库走）
+config.toml
+!config.toml.example
+
+# 角色卡：仓库只带 default（模板），个人卡（如 qianxia）不入库
+roles/*
+!roles/default/
+
+# 运行的日志
+runs/
+logs/
+*.log
+
+# 临时下载的媒体
+downloads/
+.tmp/
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 交接文档
+HANDOVER.md

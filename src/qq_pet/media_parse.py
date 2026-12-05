@@ -1,0 +1,258 @@
+# 分享链接解析与下载：parsehub 干活，超时和临时目录走配置
+
+import asyncio
+import logging
+import shutil
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from parsehub import ParseHub
+from parsehub.types import AniRef, ImageRef, LivePhotoRef, MusicRef, VideoRef
+
+from .config import REPO_ROOT, MediaForwardConfig
+from .links import Link
+
+log = logging.getLogger(__name__)
+
+MILLISECONDS_THRESHOLD = 86_400
+MIN_MEDIA_BYTES = 10 * 1024
+
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".flv", ".webm", ".mkv"}
+AUDIO_SUFFIXES = {".m4a", ".mp3", ".wav", ".flac", ".aac", ".ogg", ".amr", ".silk"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+
+KIND_VIDEO = "video"
+KIND_AUDIO = "audio"
+KIND_IMAGES = "images"
+KIND_TEXT = "text"
+
+
+@dataclass
+class MediaJob:
+    link: Link
+    title: str
+    text: str
+    kind: str
+    duration_s: float | None = None
+    cover_url: str | None = None
+    video_path: Path | None = None
+    audio_path: Path | None = None
+    image_paths: list[Path] = field(default_factory=list)
+    work_dir: Path = field(default_factory=Path)
+
+    def cleanup(self) -> None:
+        shutil.rmtree(self.work_dir, ignore_errors=True)
+
+
+def _items(media: object) -> list[object]:
+    if media is None:
+        return []
+    return list(media) if isinstance(media, (list, tuple)) else [media]
+
+
+def _collect_paths(media: object) -> list[Path]:
+    paths: list[Path] = []
+    for item in _items(media):
+        path = getattr(item, "path", None)
+        if path:
+            paths.append(Path(path))
+    return paths
+
+
+def _first_thumb(media: object) -> str | None:
+    for item in _items(media):
+        thumb = getattr(item, "thumb_url", None)
+        if thumb:
+            return thumb
+    return None
+
+
+def _first_duration(media: object) -> object:
+    for item in _items(media):
+        duration = getattr(item, "duration", None)
+        if duration:
+            return duration
+    return None
+
+
+def _to_seconds(platform: str | None, duration: object) -> float | None:
+    try:
+        value = float(duration)  # type: ignore[arg-type]
+    except TypeError, ValueError:
+        return None
+    if value <= 0:
+        return None
+    if (platform == "douyin" and value >= 1000) or value > MILLISECONDS_THRESHOLD:
+        return value / 1000
+    return value
+
+
+def _usable(path: Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size >= MIN_MEDIA_BYTES
+    except OSError:
+        return False
+
+
+def _split_by_suffix(paths: list[Path]) -> tuple[list[Path], list[Path], list[Path]]:
+    videos: list[Path] = []
+    audios: list[Path] = []
+    images: list[Path] = []
+    for path in paths:
+        if not _usable(path):
+            continue
+        suffix = path.suffix.lower()
+        if suffix in VIDEO_SUFFIXES:
+            videos.append(path)
+        elif suffix in AUDIO_SUFFIXES:
+            audios.append(path)
+        elif suffix in IMAGE_SUFFIXES:
+            images.append(path)
+    return videos, audios, images
+
+
+def _kind_of(
+    result_media: object,
+    videos: list[Path],
+    audios: list[Path],
+    images: list[Path],
+) -> str | None:
+    refs = _items(result_media)
+    if any(isinstance(ref, VideoRef) for ref in refs) and videos:
+        return KIND_VIDEO
+    if any(isinstance(ref, MusicRef) for ref in refs) and audios:
+        return KIND_AUDIO
+    if any(isinstance(ref, (ImageRef, LivePhotoRef, AniRef)) for ref in refs) and images:
+        return KIND_IMAGES
+    if videos:
+        return KIND_VIDEO
+    if audios:
+        return KIND_AUDIO
+    if images:
+        return KIND_IMAGES
+    return None
+
+
+def _make_work_dir(config: MediaForwardConfig) -> Path:
+    base_dir = Path(config.download_dir)
+    if not base_dir.is_absolute():
+        base_dir = REPO_ROOT / base_dir
+    work_dir = (base_dir / uuid.uuid4().hex).resolve()
+    work_dir.mkdir(parents=True, exist_ok=True)
+    return work_dir
+
+
+async def prepare(
+    link: Link,
+    config: MediaForwardConfig,
+    *,
+    proxy: str | None = None,
+    download: bool = True,
+) -> MediaJob | None:
+    work_dir = _make_work_dir(config)
+
+    try:
+        result = await asyncio.wait_for(
+            ParseHub().parse(link.url, proxy=proxy), timeout=config.parse_timeout_seconds
+        )
+    except TimeoutError:
+        log.warning("解析超时（%ss）：%s", config.parse_timeout_seconds, link.url)
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return None
+    except Exception as exc:
+        log.warning("解析失败：%s | %s: %s", link.url, type(exc).__name__, exc)
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return None
+
+    title = result.title or ""
+    text = (result.content or "").strip()
+    platform = getattr(getattr(result, "platform", None), "id", None) or link.platform
+    cover_url = _first_thumb(result.media)
+    duration_s = _to_seconds(platform, _first_duration(result.media))
+
+    if not download:
+        kind = KIND_TEXT if text else KIND_IMAGES
+        return MediaJob(
+            link=link,
+            title=title,
+            text=text,
+            kind=kind,
+            duration_s=duration_s,
+            cover_url=cover_url,
+            work_dir=work_dir,
+        )
+
+    paths: list[Path] = []
+    if result.media is not None:
+        try:
+            downloaded = await asyncio.wait_for(
+                result.download(path=work_dir, proxy=proxy),
+                timeout=config.download_timeout_seconds,
+            )
+        except TimeoutError:
+            log.warning("下载超时（%ss）：%s", config.download_timeout_seconds, link.url)
+            shutil.rmtree(work_dir, ignore_errors=True)
+            return None
+        except Exception as exc:
+            log.warning("下载失败：%s | %s: %s", link.url, type(exc).__name__, exc)
+            shutil.rmtree(work_dir, ignore_errors=True)
+            return None
+        paths = _collect_paths(downloaded.media)
+
+    videos, audios, images = _split_by_suffix(paths)
+    kind = _kind_of(result.media, videos, audios, images)
+
+    if kind == KIND_VIDEO and videos:
+        job = MediaJob(
+            link=link,
+            title=title,
+            text=text,
+            kind=KIND_VIDEO,
+            duration_s=duration_s,
+            cover_url=cover_url,
+            video_path=videos[0],
+            work_dir=work_dir,
+        )
+    elif kind == KIND_AUDIO and audios:
+        job = MediaJob(
+            link=link,
+            title=title,
+            text=text,
+            kind=KIND_AUDIO,
+            duration_s=duration_s,
+            audio_path=audios[0],
+            work_dir=work_dir,
+        )
+    elif kind == KIND_IMAGES and images:
+        job = MediaJob(
+            link=link,
+            title=title,
+            text=text,
+            kind=KIND_IMAGES,
+            image_paths=images,
+            work_dir=work_dir,
+        )
+    elif text:
+        job = MediaJob(
+            link=link,
+            title=title,
+            text=text,
+            kind=KIND_TEXT,
+            work_dir=work_dir,
+        )
+    else:
+        log.warning("解析结果里没有可用内容（%s）：%s", type(result).__name__, link.url)
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return None
+
+    log.info(
+        "解析完成：%s | kind=%s | 图 %d | 视频 %d | 音频 %d | 正文 %d 字",
+        link.url,
+        job.kind,
+        len(job.image_paths),
+        1 if job.video_path else 0,
+        1 if job.audio_path else 0,
+        len(job.text),
+    )
+    return job
