@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .config import MediaForwardConfig
 from .media import fetch_bytes
-from .media_parse import KIND_IMAGES, KIND_TEXT, KIND_VIDEO, MediaJob
+from .media_parse import KIND_AUDIO, KIND_IMAGES, KIND_TEXT, KIND_VIDEO, MediaJob
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def build_nodes(
     pet_uin: int,
     nickname: str,
 ) -> list[dict]:
-    # 按内容类型组 1~N 个节点：文字卡 + 封面 + 每图一个 / 视频独占
+    # 按内容类型组 1~N 个节点：文字卡 + 封面 + 每图一个 / 视频独占 / 语音独占
     nodes: list[dict] = []
 
     card = build_card(job, config)
@@ -109,15 +109,14 @@ def build_nodes(
             nodes.append(_node([segment], nickname, pet_uin))
         return nodes
 
+    if job.kind == KIND_AUDIO:
+        if job.audio_path is not None:
+            segment = {"type": "record", "data": {"file": str(job.audio_path)}}
+            nodes.append(_node([segment], nickname, pet_uin))
+        return nodes
+
     if job.kind == KIND_IMAGES:
         for index, path in enumerate(job.image_paths, start=1):
             nodes.append(_image_node(path, f"[图片 {index}]", nickname, pet_uin))
 
     return nodes
-
-
-def build_audio(job: MediaJob) -> list[dict] | None:
-    # 语音单独一条 record，不塞进合并转发
-    if job.audio_path is None:
-        return None
-    return [{"type": "record", "data": {"file": str(job.audio_path)}}]

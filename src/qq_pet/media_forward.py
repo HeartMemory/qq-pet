@@ -167,66 +167,39 @@ class MediaForward:
                 pet_uin=self.settings.env.pet_uin,
                 nickname=self.settings.role.name,
             )
-            audio = forward.build_audio(job)
 
-            if not nodes and audio is None:
+            if not nodes:
                 log.warning("没有可发送的内容：%s", link.url)
                 return
 
-            if nodes:
-                if len(nodes) >= 2:
-                    resp = await self.gateway.send_forward_msg(
-                        message_type, chat_id, nodes, timeout=SEND_TIMEOUT_S
-                    )
-                else:
-                    resp = await self.gateway.send_msg(
-                        message_type,
-                        chat_id,
-                        nodes[0]["data"]["content"],
-                        timeout=SEND_TIMEOUT_S,
-                    )
-                if resp.get("retcode") != 0:
-                    log.warning(
-                        "发送失败：%s | retcode=%s | %s",
-                        link.url,
-                        resp.get("retcode"),
-                        resp.get("wording"),
-                    )
-                    await self._say(
-                        message_type,
-                        chat_id,
-                        self._wording("video_parse_failed", DEFAULT_FAILED),
-                        message_id,
-                    )
-                    return
-
-            if audio is not None:
-                resp = await self.gateway.send_msg(
-                    message_type, chat_id, audio, timeout=SEND_TIMEOUT_S
+            if len(nodes) >= 2:
+                resp = await self.gateway.send_forward_msg(
+                    message_type, chat_id, nodes, timeout=SEND_TIMEOUT_S
                 )
-                if resp.get("retcode") != 0:
-                    log.warning(
-                        "语音发送失败：%s | retcode=%s | %s",
-                        link.url,
-                        resp.get("retcode"),
-                        resp.get("wording"),
-                    )
-                    await self._say(
-                        message_type,
-                        chat_id,
-                        self._wording("video_parse_failed", DEFAULT_FAILED),
-                        message_id,
-                    )
-                    return
+            else:
+                resp = await self.gateway.send_msg(
+                    message_type,
+                    chat_id,
+                    nodes[0]["data"]["content"],
+                    timeout=SEND_TIMEOUT_S,
+                )
+            if resp.get("retcode") != 0:
+                log.warning(
+                    "发送失败：%s | retcode=%s | %s",
+                    link.url,
+                    resp.get("retcode"),
+                    resp.get("wording"),
+                )
+                await self._say(
+                    message_type,
+                    chat_id,
+                    self._wording("video_parse_failed", DEFAULT_FAILED),
+                    message_id,
+                )
+                return
 
             self._remember(key)
-            log.info(
-                "已发出：%s | kind=%s | %d 个节点 | 语音 %s",
-                link.url,
-                job.kind,
-                len(nodes),
-                "有" if audio else "无",
-            )
+            log.info("已发出：%s | kind=%s | %d 个节点", link.url, job.kind, len(nodes))
         except Exception:
             log.exception("处理链接失败：%s", link.url)
         finally:
