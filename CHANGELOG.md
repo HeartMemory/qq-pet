@@ -1,0 +1,51 @@
+# Changelog
+
+本文件记录所有值得注意的变更。
+
+格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
+[语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [0.1.2] - 2026-12-06
+
+### Fixed
+
+- B 站短链 `bili2233.cn` 分享后完全没有反应（平台判定失败，消息被当普通文本丢弃）
+- 补上 B 站国际版域名 `bilibili.tv`（`play/<id>/<id>`、`video/<id>`）
+
+## [0.1.1] - 2026-12-06
+
+### Added
+
+- 配置热重载：改 `config.toml`、角色卡 `card.toml` / `persona.md` 后最多 30 秒自动生效，不用重启
+- `general.log_level` 同样支持热切换
+- 配置改坏时保留旧值并只警告一次，改好后自动恢复
+
+### Changed
+
+- 音乐分享的语音并入合并转发（实测聊天记录里可正常播放），不再单独多发一条
+
+## [0.1.0] - 2026-12-05
+
+首个可用版本。
+
+### Added
+
+- 解析 B 站 / 抖音的分享链接，按内容类型发回：视频、图集 / 图文、纯文字、音乐
+- 合并转发输出：文字卡 + 封面 + 视频；图集每张图一个节点；长文按 2 万字拆节点
+- 私聊与群聊同步支持，白名单默认拒绝（名单外不回、也不调模型）
+- 同一条链接 300 秒内只处理一次；队列上限 3；解析 10 秒 / 下载 20 秒超时
+- 角色卡 `roles/<id>/`：`card.toml` 话术池 + `persona.md` 人格
+- 配置分层：`.env` 放机器与密钥，`config.toml` 放使用偏好（模板随仓库、实例不入库）
+- 日志同时写控制台与 `logs/qq-pet.log`（1 MB × 3 份滚动）
+- 双击启动：`启动.bat` / `run.bat` / `start-hidden.vbs`
+
+### Security
+
+- 公开前扫描全部已跟踪文件：QQ 号、群号、token 零命中
+
+[Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/HeartMemory/qq-pet/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/HeartMemory/qq-pet/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/HeartMemory/qq-pet/releases/tag/v0.1.0

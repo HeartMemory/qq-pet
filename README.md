@@ -26,7 +26,7 @@
 
 ### 普通使用（Windows，不用敲命令）
 
-1. 下载 Release 里的 `qq-pet-v0.1.1.zip`，解压到任意目录（路径尽量别带空格）
+1. 下载 Release 里的 `qq-pet-v0.1.2.zip`，解压到任意目录（路径尽量别带空格）
 2. **双击 `启动.bat`**
    - 第一次运行会提示：已从模板生成 `.env`，请先填好再启动
    - 编辑 `.env`，至少填三项：`PET_WS_TOKEN` / `PET_UIN` / `OWNER_UIN`
@@ -129,7 +129,7 @@ roles/default/
 
 ## 已知限制
 
-- 只支持 **B 站**（`bilibili.com` / `b23.tv`）与**抖音**（`douyin.com` / `v.douyin.com` / `iesdouyin.com`）
+- 只支持 **B 站**（`bilibili.com` / `b23.tv` / `bili2233.cn` / `bilibili.tv`）与**抖音**（`douyin.com` / `v.douyin.com` / `iesdouyin.com`）
   - B 站：视频、动态（图文）、音频（`audio/au...`）
   - 抖音：视频、图集（图集不带音乐，解析库没有这个字段）
 - **抖音拿不到视频封面**（图床 403）→ 抖音视频只发「文字 + 视频」2 个节点，B 站是 3 个
@@ -190,6 +190,10 @@ src/qq_pet/
   provider.py      OpenAI 封装（为将来的自动回话准备，当前未接入）
 config.toml.example / .env.example / roles/default/   模板
 ```
+
+## 版本
+
+版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)：修 bug 加修订号、加功能加次版本号、不兼容改动加次版本号（还没到 1.0）。每个版本的变更记在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可
 

@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 log = logging.getLogger(__name__)
 
 PLATFORM_HOSTS = {
-    "bilibili": ("bilibili.com", "b23.tv"),
+    "bilibili": ("bilibili.com", "b23.tv", "bili2233.cn", "bilibili.tv"),
     "douyin": ("douyin.com", "iesdouyin.com"),
 }
 
