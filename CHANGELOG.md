@@ -41,10 +41,6 @@
 - 日志同时写控制台与 `logs/qq-pet.log`（1 MB × 3 份滚动）
 - 双击启动：`启动.bat` / `run.bat` / `start-hidden.vbs`
 
-### Security
-
-- 公开前扫描全部已跟踪文件：QQ 号、群号、token 零命中
-
 [Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.1.2...HEAD
 [0.1.2]: https://github.com/HeartMemory/qq-pet/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/HeartMemory/qq-pet/compare/v0.1.0...v0.1.1
