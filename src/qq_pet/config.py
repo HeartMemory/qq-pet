@@ -3,6 +3,7 @@
 import logging
 import os
 import shutil
+import time
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,7 @@ ROLES_DIR = REPO_ROOT / "roles"
 DEFAULT_GATEWAY_WS_URL = "ws://127.0.0.1:3001/"
 LOG_LEVELS = ("info", "debug")
 GROUP_REPLY_MODES = ("at", "all")
+CONFIG_CHECK_INTERVAL_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -84,34 +86,40 @@ class Settings:
 
 
 def _to_bool(value: object) -> bool:
+    # 严格判布尔，字符串 "true" 也算类型不对
     if not isinstance(value, bool):
         raise TypeError(f"不是布尔值：{value!r}")
     return value
 
 
 def _to_str(value: object) -> str:
+    # 只收字符串
     if not isinstance(value, str):
         raise TypeError(f"不是字符串：{value!r}")
     return value
 
 
 def _to_lower_str(value: object) -> str:
+    # 转小写，给枚举项用
     return _to_str(value).lower()
 
 
 def _to_int(value: object) -> int:
+    # 布尔不算整数，字符串数字可以转
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise TypeError(f"不是整数：{value!r}")
     return int(value)
 
 
 def _to_float(value: object) -> float:
+    # 同上，转成浮点
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise TypeError(f"不是数字：{value!r}")
     return float(value)
 
 
 def _load_toml(path: Path) -> dict | None:
+    # 读 toml：{} = 文件不在；None = 读坏或解析失败
     try:
         content = path.read_text(encoding="utf-8")
         return tomllib.loads(content)
@@ -126,6 +134,7 @@ def _load_toml(path: Path) -> dict | None:
 
 
 def _section(data: dict, name: str) -> dict:
+    # 取配置段，不是表就当空段
     value = data.get(name)
     if isinstance(value, dict):
         return value
@@ -135,6 +144,7 @@ def _section(data: dict, name: str) -> dict:
 
 
 def _pick(raw: dict, key: str, default, *, cast, enum=None, check=None):
+    # 取一项配置：类型不对或值不合法都退回默认并 warn
     if key not in raw:
         return default
     value = raw[key]
@@ -153,6 +163,7 @@ def _pick(raw: dict, key: str, default, *, cast, enum=None, check=None):
 
 
 def _to_int_tuple(value: object) -> tuple[int, ...]:
+    # 白名单转整数元组，坏的项跳过
     if value is None:
         return ()
     if not isinstance(value, (list, tuple)):
@@ -168,6 +179,7 @@ def _to_int_tuple(value: object) -> tuple[int, ...]:
 
 
 def _required_str(key: str) -> str:
+    # 必填项：缺了就退出程序
     value = (os.environ.get(key) or "").strip()
     if not value:
         raise SystemExit(f"{key} 没有配置，请在 .env 中设置")
@@ -175,6 +187,7 @@ def _required_str(key: str) -> str:
 
 
 def _required_int(key: str) -> int:
+    # 必填的号，必须是整数
     raw = _required_str(key)
     try:
         return int(raw)
@@ -183,6 +196,7 @@ def _required_int(key: str) -> int:
 
 
 def _load_role_card(character_id: str) -> RoleCard:
+    # 读 roles/<id>/ 下的人格与话术池
     card_dir = ROLES_DIR / character_id
     if not card_dir.is_dir():
         log.warning("角色卡目录不存在：%s（使用默认名与内置话术）", card_dir)
@@ -220,6 +234,7 @@ def _load_role_card(character_id: str) -> RoleCard:
 
 
 def _load_env() -> EnvConfig:
+    # 读 .env，只有这里碰环境变量
     load_dotenv()
     raw_config = os.environ.get("QQ_PET_CONFIG") or ""
     return EnvConfig(
@@ -232,6 +247,7 @@ def _load_env() -> EnvConfig:
 
 
 def _load_general(raw: dict) -> GeneralConfig:
+    # [general] 段
     default = GeneralConfig()
     return GeneralConfig(
         character=_pick(raw, "character", default.character, cast=_to_str),
@@ -240,6 +256,7 @@ def _load_general(raw: dict) -> GeneralConfig:
 
 
 def _load_media_forward(raw: dict) -> MediaForwardConfig:
+    # [media_forward] 段，12 个键
     default = MediaForwardConfig()
     return MediaForwardConfig(
         enabled=_pick(raw, "enabled", default.enabled, cast=_to_bool),
@@ -278,6 +295,7 @@ def _load_media_forward(raw: dict) -> MediaForwardConfig:
 
 
 def _load_private(raw: dict) -> PrivateConfig:
+    # [private] 段
     default = PrivateConfig()
     return PrivateConfig(
         enabled=_pick(raw, "enabled", default.enabled, cast=_to_bool),
@@ -287,6 +305,7 @@ def _load_private(raw: dict) -> PrivateConfig:
 
 
 def _load_group(raw: dict) -> GroupConfig:
+    # [group] 段
     default = GroupConfig()
     return GroupConfig(
         enabled=_pick(raw, "enabled", default.enabled, cast=_to_bool),
@@ -296,6 +315,7 @@ def _load_group(raw: dict) -> GroupConfig:
 
 
 def _ensure_config_file(path: Path) -> None:
+    # 首次启动时从模板复制出 config.toml
     if path.exists() or path != CONFIG_PATH or not CONFIG_EXAMPLE_PATH.is_file():
         return
     try:
@@ -306,12 +326,8 @@ def _ensure_config_file(path: Path) -> None:
     log.info("已从 config.toml.example 生成 config.toml（默认只回主人，群白名单为空）")
 
 
-def load_settings() -> Settings:
-    env = _load_env()
-    _ensure_config_file(env.config_path)
-    if not env.config_path.exists():
-        log.info("未找到 %s，使用默认值；想启用群聊请复制 config.toml.example", env.config_path)
-    data = _load_toml(env.config_path) or {}
+def _settings_from(env: EnvConfig, data: dict) -> Settings:
+    # 把 toml 内容拼成 Settings，不碰 IO
     general = _load_general(_section(data, "general"))
     return Settings(
         env=env,
@@ -323,7 +339,88 @@ def load_settings() -> Settings:
     )
 
 
-# 后续要加（现在用不到，先不写）：
-#   VideoForwardConfig —— 视频线那 12 个键，等 video_forward.py 出现
-#   ConfigLoader —— 热重载，比 mtime，重读失败保留旧值
-#   RoleCard —— roles/<id>/persona.md + card.toml，等 forward.py 要 nickname
+def reload_settings(env: EnvConfig) -> Settings | None:
+    # 重读配置：读不到或解析坏都返回 None，让调用方保留旧值
+    data = _load_toml(env.config_path)
+    if data is None:
+        return None
+    if not data and not env.config_path.is_file():
+        log.warning("配置文件 %s 已不存在，保留旧配置", env.config_path)
+        return None
+    return _settings_from(env, data)
+
+
+def load_settings() -> Settings:
+    # 启动时读一次：.env + 建文件 + config.toml
+    env = _load_env()
+    _ensure_config_file(env.config_path)
+    if not env.config_path.exists():
+        log.info("未找到 %s，使用默认值；想启用群聊请复制 config.toml.example", env.config_path)
+    return _settings_from(env, _load_toml(env.config_path) or {})
+
+
+Snapshot = tuple[tuple[int, int] | None, ...]
+
+
+def _snapshot(path: Path) -> tuple[int, int] | None:
+    # 一个文件的 (mtime_ns, size)；不存在或读不了记 None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+
+def _watched_paths(settings: Settings) -> list[Path]:
+    # 要盯的三份：config.toml + 当前角色卡的 card.toml / persona.md
+    return [
+        settings.env.config_path,
+        ROLES_DIR / settings.general.character / "card.toml",
+        ROLES_DIR / settings.general.character / "persona.md",
+    ]
+
+
+class ConfigLoader:
+    def __init__(
+        self, env: EnvConfig, initial: Settings, *, interval_s: float = CONFIG_CHECK_INTERVAL_S
+    ) -> None:
+        # 存初始配置与三个状态：上次成功快照、上次失败快照、下次检查时间
+        self._env = env
+        self._settings = initial
+        self._interval_s = interval_s
+        self._snapshot: Snapshot = self._take_snapshot()
+        self._failed_snapshot: Snapshot | None = None
+        self._next_check = 0.0
+
+
+    @property
+    def settings(self) -> Settings:
+        # 当前生效的配置
+        return self._settings
+
+    def _take_snapshot(self) -> Snapshot:
+        # 按当前配置算出要盯的路径，取三份快照
+        paths = _watched_paths(self._settings)
+        return tuple(_snapshot(path) for path in paths)
+
+    def maybe_reload(self) -> Settings | None:
+        # 节流 → 比快照 → 重读；失败只记一次，旧值继续用
+        now = time.monotonic()
+        if now < self._next_check:
+            return None
+        self._next_check = now + self._interval_s
+        new_snapshot = self._take_snapshot()
+        if new_snapshot == self._snapshot:
+            return None
+        if new_snapshot == self._failed_snapshot:
+            return None
+        new_settings = reload_settings(self._env)
+        if new_settings is None:
+            self._failed_snapshot = new_snapshot
+            return None
+        self._snapshot = new_snapshot
+        self._failed_snapshot = None
+        self._settings = new_settings
+        return new_settings
+

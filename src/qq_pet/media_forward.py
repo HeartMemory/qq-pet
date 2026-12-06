@@ -26,6 +26,7 @@ DEFAULT_FAILED = ("视频走丢了，找不到了", "这个链接我拆不开…
 
 class MediaForward:
     def __init__(self, gateway: Gateway, settings: Settings) -> None:
+        # 建串行锁、在跑计数、任务集合和去重表
         self.gateway = gateway
         self.settings = settings
         self._lock = asyncio.Lock()
@@ -34,9 +35,11 @@ class MediaForward:
         self._sent: dict[str, float] = {}
 
     def _key(self, message_type: ChatType, chat_id: int, url: str) -> str:
+        # 去重键带上会话，私聊和群互不影响
         return f"{message_type}:{chat_id}:{url}"
 
     def _is_duplicate(self, key: str) -> bool:
+        # 查去重表，过期了顺手删掉
         expires = self._sent.get(key)
         if expires is None:
             return False
@@ -46,6 +49,7 @@ class MediaForward:
         return True
 
     def _remember(self, key: str) -> None:
+        # 只记发送成功的；窗口为 0 就等于不去重
         window = self.settings.media_forward.dedupe_seconds
         if window <= 0:
             return
@@ -56,6 +60,7 @@ class MediaForward:
         self._sent[key] = time.monotonic() + window
 
     def _wording(self, name: str, fallback: tuple[str, ...]) -> str:
+        # 角色卡里有就从卡里抽一句，没有就用内置默认池
         pool = self.settings.role.wording.get(name) or fallback
         return random.choice(pool)
 
@@ -66,6 +71,7 @@ class MediaForward:
         text: str,
         message_id: object = None,
     ) -> None:
+        # 发提示：按配置决定要不要引用原消息
         segments: list[dict] = []
         if self.settings.media_forward.quote and message_id:
             segments.append({"type": "reply", "data": {"id": str(message_id)}})
@@ -82,6 +88,7 @@ class MediaForward:
         message_id: object,
         segs: list[dict],
     ) -> bool:
+        # 一条消息最多取前两个链接：去重 → 排队 → 提示 → 起任务
         config = self.settings.media_forward
         if not config.enabled:
             return False
@@ -139,6 +146,7 @@ class MediaForward:
         message_id: object,
         key: str,
     ) -> None:
+        # 串行解析 → 组装 → 发送 → 无论成败都清临时目录
         job = None
         try:
             async with self._lock:

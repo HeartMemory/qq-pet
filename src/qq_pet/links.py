@@ -26,6 +26,7 @@ class Link:
 
 
 def _platform_of(url: str) -> str | None:
+    # 按域名判平台，挡 notbilibili.com 这类伪造后缀
     try:
         host = urlsplit(url).hostname
     except ValueError:
@@ -41,14 +42,17 @@ def _platform_of(url: str) -> str | None:
 
 
 def _trim(url: str) -> str:
+    # 去掉尾部的中英标点
     return url.strip().rstrip(TRAILING_CHARS)
 
 
 def _from_text(text: str) -> list[str]:
+    # 从纯文本里抠链接
     return [_trim(found) for found in URL_PATTERN.findall(text)]
 
 
 def _from_json(payload: str) -> list[str]:
+    # 卡片 json 递归找所有 http 字符串，不认死某个键名
     try:
         data = json.loads(payload)
     except ValueError:
@@ -58,6 +62,7 @@ def _from_json(payload: str) -> list[str]:
     found: list[str] = []
 
     def walk(node: object) -> None:
+        # 递归走 dict / list，碰到字符串就判是不是链接
         if isinstance(node, str):
             if node.startswith(("http://", "https://")):
                 found.append(node)
@@ -73,10 +78,12 @@ def _from_json(payload: str) -> list[str]:
 
 
 def _from_xml(payload: str) -> list[str]:
+    # 卡片 xml 只抽 url 属性，并还原 &amp; 这类转义
     return [html.unescape(found) for found in XML_URL_PATTERN.findall(payload)]
 
 
 def find(segs: list[dict]) -> list[Link]:
+    # 文本 / json / xml 三种段都扫一遍，按原文去重后只留目标平台
     candidates: list[str] = []
 
     for seg in segs:

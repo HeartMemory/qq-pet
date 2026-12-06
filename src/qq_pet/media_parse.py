@@ -42,16 +42,19 @@ class MediaJob:
     work_dir: Path = field(default_factory=Path)
 
     def cleanup(self) -> None:
+        # 删掉这次任务的临时目录，删不掉也不算错
         shutil.rmtree(self.work_dir, ignore_errors=True)
 
 
 def _items(media: object) -> list[object]:
+    # media 可能是单个也可能是列表，统一成列表
     if media is None:
         return []
     return list(media) if isinstance(media, (list, tuple)) else [media]
 
 
 def _collect_paths(media: object) -> list[Path]:
+    # 从 media 里把落盘路径都取出来
     paths: list[Path] = []
     for item in _items(media):
         path = getattr(item, "path", None)
@@ -61,6 +64,7 @@ def _collect_paths(media: object) -> list[Path]:
 
 
 def _first_thumb(media: object) -> str | None:
+    # 取第一个封面地址
     for item in _items(media):
         thumb = getattr(item, "thumb_url", None)
         if thumb:
@@ -69,6 +73,7 @@ def _first_thumb(media: object) -> str | None:
 
 
 def _first_duration(media: object) -> object:
+    # 取第一个时长，单位先不管
     for item in _items(media):
         duration = getattr(item, "duration", None)
         if duration:
@@ -77,6 +82,7 @@ def _first_duration(media: object) -> object:
 
 
 def _to_seconds(platform: str | None, duration: object) -> float | None:
+    # 时长归一：抖音给毫秒，B 站给秒，数值过大再兜一次
     try:
         value = float(duration)  # type: ignore[arg-type]
     except TypeError, ValueError:
@@ -89,6 +95,7 @@ def _to_seconds(platform: str | None, duration: object) -> float | None:
 
 
 def _usable(path: Path) -> bool:
+    # 小于 10 KB 当假文件，别拿它当视频发出去
     try:
         return path.is_file() and path.stat().st_size >= MIN_MEDIA_BYTES
     except OSError:
@@ -96,6 +103,7 @@ def _usable(path: Path) -> bool:
 
 
 def _split_by_suffix(paths: list[Path]) -> tuple[list[Path], list[Path], list[Path]]:
+    # 按后缀把文件分成视频 / 音频 / 图片三堆
     videos: list[Path] = []
     audios: list[Path] = []
     images: list[Path] = []
@@ -118,6 +126,7 @@ def _kind_of(
     audios: list[Path],
     images: list[Path],
 ) -> str | None:
+    # 先按引用类型判，类型不在预期里再按文件后缀兜底
     refs = _items(result_media)
     if any(isinstance(ref, VideoRef) for ref in refs) and videos:
         return KIND_VIDEO
@@ -135,6 +144,7 @@ def _kind_of(
 
 
 def _make_work_dir(config: MediaForwardConfig) -> Path:
+    # 每条任务一个独立目录，转成绝对路径给网关用
     base_dir = Path(config.download_dir)
     if not base_dir.is_absolute():
         base_dir = REPO_ROOT / base_dir
@@ -150,6 +160,7 @@ async def prepare(
     proxy: str | None = None,
     download: bool = True,
 ) -> MediaJob | None:
+    # 解析 + 下载，任何一步失败都删目录并返回 None，从不抛
     work_dir = _make_work_dir(config)
 
     try:

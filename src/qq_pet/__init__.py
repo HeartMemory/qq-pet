@@ -23,6 +23,7 @@ ORPHAN_AGE_S = 3600
 
 
 def _setup_logging(level: str) -> None:
+    # 控制台 + 文件双写，顺手压掉会泄露 token 和签名直链的第三方日志
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     formatter = logging.Formatter(LOG_FORMAT)
 
@@ -46,6 +47,7 @@ def _setup_logging(level: str) -> None:
 
 
 def _clean_orphans(download_dir: str) -> None:
+    # 清掉超过一小时的残留临时目录
     base = Path(download_dir)
     if not base.is_absolute():
         base = REPO_ROOT / base
@@ -65,6 +67,7 @@ def _clean_orphans(download_dir: str) -> None:
 
 
 async def _startup_banner(gateway: Gateway, settings: Settings) -> None:
+    # 连上网关后打一行启动摘要：昵称、号、两个白名单规模
     nickname = settings.role.name
     try:
         resp = await gateway.call("get_login_info")
@@ -96,6 +99,7 @@ async def _startup_banner(gateway: Gateway, settings: Settings) -> None:
 
 
 async def _serve(settings: Settings) -> None:
+    # 清孤儿 → 连网关 → 打横幅 → 跑主循环 → 收尾关连接
     _clean_orphans(settings.media_forward.download_dir)
 
     gateway = Gateway(settings.env.gateway_ws_url)
@@ -116,6 +120,7 @@ async def _serve(settings: Settings) -> None:
 
 
 def main() -> None:
+    # 读配置 → 配日志 → 跑事件循环
     settings = load_settings()
     _setup_logging(settings.general.log_level)
     with contextlib.suppress(KeyboardInterrupt, asyncio.CancelledError):

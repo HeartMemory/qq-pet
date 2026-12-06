@@ -30,6 +30,7 @@ ChatType = Literal["private", "group"]
 
 class Gateway:
     def __init__(self, ws_url: str = URI) -> None:
+        # 读 token，建事件队列、回执表和读线程占位
         load_dotenv()
 
         self.token = os.environ.get("PET_WS_TOKEN")
@@ -45,6 +46,7 @@ class Gateway:
         self.reader: asyncio.Task | None = None
 
     async def connect(self):
+        # 连网关，然后起读循环
         self.ws = await connect(
             self.ws_url,
             additional_headers={"Authorization": f"Bearer {self.token}"},
@@ -54,6 +56,7 @@ class Gateway:
         self.reader = asyncio.create_task(self._read_loop())
 
     async def events(self) -> AsyncIterator[dict]:
+        # 从队列里取事件，拿到结束标记就停
         while True:
             event = await self._events.get()
             if event is _EVENT_END:
@@ -63,6 +66,7 @@ class Gateway:
     async def call(
         self, action: str, params: dict | None = None, timeout: float = WAITER_TIMEOUT_S
     ) -> dict:
+        # 发一个动作并等回执：先登记 echo，再 send
         if self.ws is None:
             raise ConnectionError("WebSocket 连接未建立")
         self.echo += 1
@@ -87,6 +91,7 @@ class Gateway:
         message: list[dict],
         timeout: float = WAITER_TIMEOUT_S,
     ) -> dict:
+        # 发普通消息，私聊群聊只差一个参数
         return await self.call(
             SEND_ACTION[message_type],
             {CHAT_ID_KEY[message_type]: chat_id, "message": message},
@@ -100,6 +105,7 @@ class Gateway:
         nodes: list[dict],
         timeout: float = WAITER_TIMEOUT_S,
     ) -> dict:
+        # 发合并转发，节点键名走常量
         return await self.call(
             SEND_FORWARD_ACTION[message_type],
             {CHAT_ID_KEY[message_type]: chat_id, FORWARD_NODES_KEY: nodes},
@@ -107,6 +113,7 @@ class Gateway:
         )
 
     async def close(self) -> None:
+        # 先停读循环，再关连接
         reader = self.reader
         self.reader = None
         if reader is not None:
@@ -118,6 +125,7 @@ class Gateway:
             self.ws = None
 
     def _dispatch(self, raw: str | bytes) -> None:
+        # 分帧：有 echo 当回执，没有就进事件队列
         try:
             obj = json.loads(raw)
         except ValueError:
@@ -134,6 +142,7 @@ class Gateway:
             future.set_result(obj)
 
     async def _read_loop(self) -> None:
+        # 一直读，异常只记日志，退出时叫醒所有等回执的人
         try:
             if self.ws is None:
                 log.error("WebSocket 连接未建立，无法读取消息")

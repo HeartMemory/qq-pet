@@ -26,7 +26,7 @@
 
 ### 普通使用（Windows，不用敲命令）
 
-1. 下载 Release 里的 `qq-pet-v0.1.0.zip`，解压到任意目录（路径尽量别带空格）
+1. 下载 Release 里的 `qq-pet-v0.1.1.zip`，解压到任意目录（路径尽量别带空格）
 2. **双击 `启动.bat`**
    - 第一次运行会提示：已从模板生成 `.env`，请先填好再启动
    - 编辑 `.env`，至少填三项：`PET_WS_TOKEN` / `PET_UIN` / `OWNER_UIN`
@@ -91,7 +91,11 @@ uv run qq-pet
 | `[group]` | 群聊开关、群号白名单、`reply`（at / all，只影响"说话"，不影响视频转发） |
 | `[reply]` `[memory]` `[voice]` | 尚未实现，开关暂时无效 |
 
-改坏了不会崩：读不懂的值退回默认并打一条 warning。**但改完必须重启**才生效（当前版本没有热重载，`Ctrl+C` 停掉再双击 `启动.bat`）。
+改坏了不会崩：读不懂的值退回默认并打一条 warning。**存盘即生效，不用重启**：下一条消息（或 30 秒一次的心跳）到达时自动重读 `config.toml`、`roles/<id>/card.toml`、`roles/<id>/persona.md`，最多等 30 秒，日志里会出现一行「配置已热重载」。
+
+改到一半存盘（TOML 语法还没成型）不会被当成新配置：解析失败会打一条 warning 并**继续用旧值**，同一份坏文件只警告一次；改好后自动恢复。
+
+`.env` 里的东西**仍需重启**（token / QQ 号 / 网关地址属于启动期参数）。
 
 ### 角色卡 `roles/<id>/`
 
@@ -153,6 +157,8 @@ roles/default/
 | 启动完成但一句话都不说 | 正常 —— 白名单外的会话、没带链接的消息都不处理 |
 | 终端说「已生成 config.toml」 | 首次运行的正常行为，之后改这个文件即可 |
 | 找不到 `config.toml` | 首次运行时自动从 `config.toml.example` 复制；删掉也会重新生成 |
+| 改了 `config.toml` 没立刻生效 | 检查点是「收到消息或心跳时」，最多等 30 秒；生效时日志里有「配置已热重载」 |
+| 改配置改出一半被忽略 | TOML 语法不完整时按失败处理：打一条 warning、**继续用旧值**，改好后自动恢复 |
 
 启动成功的样子：
 
@@ -176,7 +182,7 @@ src/qq_pet/
   __init__.py      入口：main() 读配置、配日志、清残留、起主循环
   channel.py       主循环：收事件 → 四道闸（post_type / message_type / chat_id / 白名单）
   gateway.py       OneBot v11 传输：WS 收事件、call() 发动作、close()
-  config.py        .env + config.toml + roles/ → Settings
+  config.py        .env + config.toml + roles/ → Settings；ConfigLoader 负责热重载
   links.py         从文本 / 卡片 json / xml 里抽链接、判平台
   media_parse.py   parsehub 解析 + 下载 + 双超时，按结果分出视频 / 图片 / 文字 / 音频
   forward.py       组装合并转发节点（文字卡 / 封面 / 图片 / 视频）与语音段

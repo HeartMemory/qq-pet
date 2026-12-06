@@ -8,6 +8,7 @@ from openai.types.chat import ChatCompletionMessageParam
 
 
 async def ask(message: list[ChatCompletionMessageParam]) -> str:
+    # 读 .env 拿 key 和模型名，按 OpenAI 协议调一次，只要正文
     load_dotenv()
 
     api_key = os.environ.get("LLM_API_KEY")

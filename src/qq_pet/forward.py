@@ -14,6 +14,7 @@ MAX_TEXT_NODE_CHARS = 20_000
 
 
 def format_duration(seconds: float | None) -> str:
+    # 秒数转 m:ss，超过一小时转 h:mm:ss
     if not seconds or seconds <= 0:
         return ""
     total = int(round(seconds))
@@ -25,6 +26,7 @@ def format_duration(seconds: float | None) -> str:
 
 
 def build_card(job: MediaJob, config: MediaForwardConfig) -> str:
+    # 文字卡三行：标题 / 时长 / 原链接，缺的直接省略
     lines: list[str] = []
     if job.title:
         lines.append(job.title)
@@ -38,6 +40,7 @@ def build_card(job: MediaJob, config: MediaForwardConfig) -> str:
 
 
 def _node(content: list[dict], nickname: str, pet_uin: int) -> dict:
+    # 一个 node 的外壳，发送者固定是 AI 号
     return {
         "type": "node",
         "data": {"user_id": pet_uin, "nickname": nickname, "content": content},
@@ -45,15 +48,18 @@ def _node(content: list[dict], nickname: str, pet_uin: int) -> dict:
 
 
 def _text_node(text: str, nickname: str, pet_uin: int) -> dict:
+    # 纯文本节点
     return _node([{"type": "text", "data": {"text": text}}], nickname, pet_uin)
 
 
 def _image_node(path: Path, summary: str, nickname: str, pet_uin: int) -> dict:
+    # 图片节点，file 一律给绝对路径
     segment = {"type": "image", "data": {"file": str(path), "summary": summary}}
     return _node([segment], nickname, pet_uin)
 
 
 def _cover_path(job: MediaJob) -> Path | None:
+    # 封面下到工作目录，取不到只 warn 不报错
     if not job.cover_url:
         return None
     raw = fetch_bytes(job.cover_url)
@@ -70,6 +76,7 @@ def _cover_path(job: MediaJob) -> Path | None:
 
 
 def _chunks(text: str, size: int) -> list[str]:
+    # 长文按固定字数切片
     return [text[index : index + size] for index in range(0, len(text), size)]
 
 
@@ -80,6 +87,7 @@ def build_nodes(
     pet_uin: int,
     nickname: str,
 ) -> list[dict]:
+    # 按内容类型组 1~N 个节点：文字卡 + 封面 + 每图一个 / 视频独占
     nodes: list[dict] = []
 
     card = build_card(job, config)
@@ -109,6 +117,7 @@ def build_nodes(
 
 
 def build_audio(job: MediaJob) -> list[dict] | None:
+    # 语音单独一条 record，不塞进合并转发
     if job.audio_path is None:
         return None
     return [{"type": "record", "data": {"file": str(job.audio_path)}}]
