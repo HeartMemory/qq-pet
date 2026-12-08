@@ -42,5 +42,6 @@ Thumbs.db
 .idea/
 .vscode/
 
-# 交接文档
+# 交接文档（含历史归档）
 HANDOVER.md
+ARCHIVE.md

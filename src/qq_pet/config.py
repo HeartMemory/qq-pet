@@ -20,6 +20,14 @@ DEFAULT_GATEWAY_WS_URL = "ws://127.0.0.1:3001/"
 LOG_LEVELS = ("info", "debug")
 GROUP_REPLY_MODES = ("at", "all")
 CONFIG_CHECK_INTERVAL_S = 1.0
+LEGACY_MEDIA_KEYS = {
+    "include_video": "media_forward.video.include",
+    "include_cover": "media_forward.video.cover",
+    "include_images": "media_forward.images.include",
+    "forward": "media_forward.video / images / text / audio 各自的 forward",
+    "forward_video": "media_forward.video.forward",
+    "forward_images": "media_forward.images.forward",
+}
 
 
 @dataclass(frozen=True)
@@ -29,10 +37,38 @@ class GeneralConfig:
 
 
 @dataclass(frozen=True)
+class VideoConfig:
+    include: bool = True  # 发不发视频本体
+    cover: bool = True  # 发不发封面（只有视频有封面节点）
+    forward: bool = True  # true = 打包成一条聊天记录；false = 逐条单独发
+
+
+@dataclass(frozen=True)
+class ImagesConfig:
+    include: bool = True  # 发不发图集里的图片
+    forward: bool = True
+
+
+@dataclass(frozen=True)
+class TextConfig:
+    include: bool = True  # 发不发正文（关掉只剩文字卡）
+    forward: bool = True
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    include: bool = True  # 发不发语音（关掉只剩文字卡）
+    forward: bool = True
+
+
+@dataclass(frozen=True)
 class MediaForwardConfig:
     enabled: bool = True
-    include_video: bool = True
-    include_cover: bool = True
+    video: VideoConfig = field(default_factory=VideoConfig)
+    images: ImagesConfig = field(default_factory=ImagesConfig)
+    text: TextConfig = field(default_factory=TextConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
+    show_card: bool = True  # 发不发文字卡片（标题 / 时长 / 链接那张）
     show_author: bool = True
     show_duration: bool = True
     show_link: bool = True
@@ -255,13 +291,61 @@ def _load_general(raw: dict) -> GeneralConfig:
     )
 
 
+def _load_video(raw: dict) -> VideoConfig:
+    # [media_forward.video] 段
+    default = VideoConfig()
+    return VideoConfig(
+        include=_pick(raw, "include", default.include, cast=_to_bool),
+        cover=_pick(raw, "cover", default.cover, cast=_to_bool),
+        forward=_pick(raw, "forward", default.forward, cast=_to_bool),
+    )
+
+
+def _load_images(raw: dict) -> ImagesConfig:
+    # [media_forward.images] 段
+    default = ImagesConfig()
+    return ImagesConfig(
+        include=_pick(raw, "include", default.include, cast=_to_bool),
+        forward=_pick(raw, "forward", default.forward, cast=_to_bool),
+    )
+
+
+def _load_text(raw: dict) -> TextConfig:
+    # [media_forward.text] 段
+    default = TextConfig()
+    return TextConfig(
+        include=_pick(raw, "include", default.include, cast=_to_bool),
+        forward=_pick(raw, "forward", default.forward, cast=_to_bool),
+    )
+
+
+def _load_audio(raw: dict) -> AudioConfig:
+    # [media_forward.audio] 段
+    default = AudioConfig()
+    return AudioConfig(
+        include=_pick(raw, "include", default.include, cast=_to_bool),
+        forward=_pick(raw, "forward", default.forward, cast=_to_bool),
+    )
+
+
+def _warn_legacy_keys(raw: dict) -> None:
+    # 平铺老键已迁进子表，值被忽略但要说出来
+    for old, new in LEGACY_MEDIA_KEYS.items():
+        if old in raw:
+            log.warning("配置项 %s 已迁移为 %s，当前值被忽略", old, new)
+
+
 def _load_media_forward(raw: dict) -> MediaForwardConfig:
-    # [media_forward] 段，12 个键
+    # [media_forward] 段：全局键 + video / images 两个子表
     default = MediaForwardConfig()
+    _warn_legacy_keys(raw)
     return MediaForwardConfig(
         enabled=_pick(raw, "enabled", default.enabled, cast=_to_bool),
-        include_video=_pick(raw, "include_video", default.include_video, cast=_to_bool),
-        include_cover=_pick(raw, "include_cover", default.include_cover, cast=_to_bool),
+        video=_load_video(_section(raw, "video")),
+        images=_load_images(_section(raw, "images")),
+        text=_load_text(_section(raw, "text")),
+        audio=_load_audio(_section(raw, "audio")),
+        show_card=_pick(raw, "show_card", default.show_card, cast=_to_bool),
         show_author=_pick(raw, "show_author", default.show_author, cast=_to_bool),
         show_duration=_pick(raw, "show_duration", default.show_duration, cast=_to_bool),
         show_link=_pick(raw, "show_link", default.show_link, cast=_to_bool),

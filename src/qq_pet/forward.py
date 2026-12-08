@@ -90,32 +90,33 @@ def build_nodes(
     # 按内容类型组 1~N 个节点：文字卡 + 封面 + 每图一个 / 视频独占 / 语音独占
     nodes: list[dict] = []
 
-    card = build_card(job, config)
+    card = build_card(job, config) if config.show_card else ""
     if card:
         nodes.append(_text_node(card, nickname, pet_uin))
 
     if job.kind == KIND_TEXT:
-        for chunk in _chunks(job.text, MAX_TEXT_NODE_CHARS):
-            nodes.append(_text_node(chunk, nickname, pet_uin))
+        if config.text.include:
+            for chunk in _chunks(job.text, MAX_TEXT_NODE_CHARS):
+                nodes.append(_text_node(chunk, nickname, pet_uin))
         return nodes
 
     if job.kind == KIND_VIDEO:
-        if config.include_cover:
+        if config.video.cover:
             cover = _cover_path(job)
             if cover is not None:
                 nodes.append(_image_node(cover, "[封面]", nickname, pet_uin))
-        if config.include_video and job.video_path is not None:
+        if config.video.include and job.video_path is not None:
             segment = {"type": "video", "data": {"file": str(job.video_path)}}
             nodes.append(_node([segment], nickname, pet_uin))
         return nodes
 
     if job.kind == KIND_AUDIO:
-        if job.audio_path is not None:
+        if config.audio.include and job.audio_path is not None:
             segment = {"type": "record", "data": {"file": str(job.audio_path)}}
             nodes.append(_node([segment], nickname, pet_uin))
         return nodes
 
-    if job.kind == KIND_IMAGES:
+    if job.kind == KIND_IMAGES and config.images.include:
         for index, path in enumerate(job.image_paths, start=1):
             nodes.append(_image_node(path, f"[图片 {index}]", nickname, pet_uin))
 

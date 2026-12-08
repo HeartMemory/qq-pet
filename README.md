@@ -26,7 +26,7 @@
 
 ### 普通使用（Windows，不用敲命令）
 
-1. 下载 Release 里的 `qq-pet-v0.1.2.zip`，解压到任意目录（路径尽量别带空格）
+1. 下载 Release 里的 `qq-pet-v0.2.0.zip`，解压到任意目录（路径尽量别带空格）
 2. **双击 `启动.bat`**
    - 第一次运行会提示：已从模板生成 `.env`，请先填好再启动
    - 编辑 `.env`，至少填三项：`PET_WS_TOKEN` / `PET_UIN` / `OWNER_UIN`
@@ -86,7 +86,8 @@ uv run qq-pet
 | 段 | 作用 |
 |---|---|
 | `[general]` | `character`（用哪张角色卡）、`log_level`（info / debug） |
-| `[media_forward]` | 总开关、发不发视频/封面、卡片显示什么、去重窗口、解析与下载超时、临时目录 |
+| `[media_forward]` | 总开关、发不发文字卡片（`show_card`）、卡片显示什么、去重窗口、解析与下载超时、临时目录 |
+| `[media_forward.video]` `.images` `.text` `.audio` | 四类内容各管各的：`include`（发不发本体）、`forward`（打包还是逐条发）；video 另有 `cover` |
 | `[private]` | 私聊开关、`allow_owner`（主人始终放行）、`allowed`（主人之外还放谁） |
 | `[group]` | 群聊开关、群号白名单、`reply`（at / all，只影响"说话"，不影响视频转发） |
 | `[reply]` `[memory]` `[voice]` | 尚未实现，开关暂时无效 |
@@ -121,6 +122,7 @@ roles/default/
 
 规则：
 
+- 默认把一次分享的结果**打包成一条聊天记录**（合并转发）；四个子表里的 `forward = false` 可分别改成逐条单独发
 - 一条消息最多处理 **2 个链接**，串行执行
 - 同一条链接的去重窗口默认 **300 秒**，重复发只回一句「这个我刚才发过啦」，不重复下载
 - 同时最多 3 个任务（含正在跑的），超出的直接丢弃并记日志

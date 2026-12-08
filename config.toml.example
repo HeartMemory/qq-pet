@@ -26,15 +26,17 @@ log_level = "info"
 # 关掉之后，消息里的 B 站 / 抖音链接会被当普通文本，什么都不做。
 enabled = true
 
-# 是否发视频本体。关掉就只剩文字卡片（和封面，如果能取到）。一般不要关。
-include_video = true
+# 打包开关不在这里，而是按内容类型分在下面四个子表里，各管各的。
 
-# 是否发封面。有的平台不给封面，取不到就自动跳过，不会报错。
-include_cover = true
+# 发不发文字卡片（标题 / 时长 / 链接那张）。关掉就只剩内容本体，四类都受影响。
+show_card = true
 
 # 文字卡片里显示什么。取不到的项直接省略，不会写「未知」。
+# 作者：解析库目前拿不到作者名，所以这一项**现在实际不生效**（保留给将来）。
 show_author = true
+# 时长：只有视频有，图集 / 图文 / 音乐里没有。格式 3:33 或 1:02:33。
 show_duration = true
+# 原链接：卡片最后一行，方便自己点开或溯源。
 show_link = true
 
 # 同一条链接多久内只处理一次（秒）。
@@ -54,6 +56,41 @@ quote = true
 
 # 下载的视频临时放在哪（相对仓库根目录），发完就删。一般不用改。
 download_dir = ".tmp/video"
+
+
+[media_forward.video]
+# 视频本体发不发。关掉就只剩文字卡片（和封面，如果能取到）。一般不要关。
+include = true
+
+# 封面发不发（只有视频有封面，图集没有）。有的平台不给封面，取不到就自动跳过。
+cover = true
+
+# 打包还是逐条发。true = 合成一条聊天记录（只剩一个内容也打包）；false = 逐条单独发。
+forward = true
+
+
+[media_forward.images]
+# 图集里的图片发不发。关掉就只发文字卡片。
+include = true
+
+# 打包还是逐条发。图集逐条发时，35 张图就是 36 条消息，会刷屏。
+forward = true
+
+
+[media_forward.text]
+# 正文发不发（专栏 / 动态）。关掉就只发文字卡片。
+include = true
+
+# 打包还是逐条发。长文按 2 万字拆节点，逐条发时会变成多条消息。
+forward = true
+
+
+[media_forward.audio]
+# 语音发不发（音乐分享）。关掉就只发文字卡片。
+include = true
+
+# 打包还是逐条发。
+forward = true
 
 
 [private]

@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- 视频 / 图集 / 纯文字 / 音乐四类内容各自独立控制：`include` 决定发不发本体，`forward` 决定打包成聊天记录还是逐条发
+- 打包模式下只剩一个内容时也打包成一条聊天记录（原来会退回单条消息）
+- 视频的封面开关独立成 `cover`，图集 / 纯文字 / 音乐不再受它影响
+- 新增 `show_card`：文字卡片本身可以关掉，关掉后只剩内容本体；卡片里显示什么仍由 `show_author` / `show_duration` / `show_link` 控制
+
+### Changed
+
+- **配置结构变更**：`[media_forward]` 下平铺的 `include_video` / `include_cover` / `include_images` / `forward` 迁移到 `[media_forward.video]` / `.images` / `.text` / `.audio` 子表；旧键失效，启动时打 warning 提示迁移
+
 ## [0.1.2] - 2026-12-06
 
 ### Fixed
@@ -41,7 +54,8 @@
 - 日志同时写控制台与 `logs/qq-pet.log`（1 MB × 3 份滚动）
 - 双击启动：`启动.bat` / `run.bat` / `start-hidden.vbs`
 
-[Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/HeartMemory/qq-pet/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/HeartMemory/qq-pet/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/HeartMemory/qq-pet/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/HeartMemory/qq-pet/releases/tag/v0.1.0
