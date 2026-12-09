@@ -9,7 +9,13 @@ from . import forward
 from .config import Settings
 from .gateway import ChatType, Gateway
 from .links import Link, find
-from .media_parse import KIND_AUDIO, KIND_IMAGES, KIND_VIDEO, prepare
+from .media_parse import (
+    KIND_AUDIO,
+    KIND_IMAGES,
+    KIND_VIDEO,
+    REASON_UNSUPPORTED,
+    prepare,
+)
 
 log = logging.getLogger(__name__)
 
@@ -21,7 +27,8 @@ DEDUPE_PRUNE_AT = 200
 DEFAULT_PARSING = ("等我先找找看",)
 DEFAULT_QUEUED = ("排队呢，马上就好",)
 DEFAULT_DUPLICATE = ("这个我刚才发过啦",)
-DEFAULT_FAILED = ("视频走丢了，找不到了", "这个链接我拆不开……")
+DEFAULT_UNSUPPORTED = ("这个链接我拆不开，只支持视频 / 图集 / 图文 / 音乐",)
+DEFAULT_FAILED = ("这次没弄成，等会儿再试吧",)
 
 
 class MediaForward:
@@ -161,18 +168,26 @@ class MediaForward:
         job = None
         try:
             async with self._lock:
-                job = await prepare(link, self.settings.media_forward)
+                job, reason = await prepare(link, self.settings.media_forward)
 
             if job is None:
-                await self._say(
-                    message_type,
-                    chat_id,
-                    self._wording("video_parse_failed", DEFAULT_FAILED),
-                    message_id,
-                )
+                if reason == REASON_UNSUPPORTED:
+                    await self._say(
+                        message_type,
+                        chat_id,
+                        self._wording("video_parse_failed", DEFAULT_UNSUPPORTED),
+                        message_id,
+                    )
+                else:
+                    await self._say(
+                        message_type,
+                        chat_id,
+                        self._wording("video_failed", DEFAULT_FAILED),
+                        message_id,
+                    )
                 return
 
-            nodes = forward.build_nodes(
+            nodes = await forward.build_nodes(
                 job,
                 self.settings.media_forward,
                 pet_uin=self.settings.env.pet_uin,
@@ -190,7 +205,7 @@ class MediaForward:
                 )
                 if resp.get("retcode") != 0:
                     log.warning(
-                        "发送失败：%s | retcode=%s | %s",
+                        "发送失败（只说统一失败话术）：%s | retcode=%s | %s",
                         link.url,
                         resp.get("retcode"),
                         resp.get("wording"),
@@ -198,7 +213,7 @@ class MediaForward:
                     await self._say(
                         message_type,
                         chat_id,
-                        self._wording("video_parse_failed", DEFAULT_FAILED),
+                        self._wording("video_failed", DEFAULT_FAILED),
                         message_id,
                     )
                     return
@@ -212,7 +227,7 @@ class MediaForward:
                     )
                     if resp.get("retcode") != 0:
                         log.warning(
-                            "分条发送失败：%s | retcode=%s | %s",
+                            "分条发送失败（只说统一失败话术）：%s | retcode=%s | %s",
                             link.url,
                             resp.get("retcode"),
                             resp.get("wording"),
@@ -220,7 +235,7 @@ class MediaForward:
                         await self._say(
                             message_type,
                             chat_id,
-                            self._wording("video_parse_failed", DEFAULT_FAILED),
+                            self._wording("video_failed", DEFAULT_FAILED),
                             message_id,
                         )
                         return
@@ -235,7 +250,13 @@ class MediaForward:
             )
         except Exception:
             log.exception("处理链接失败：%s", link.url)
+            await self._say(
+                message_type,
+                chat_id,
+                self._wording("video_failed", DEFAULT_FAILED),
+                message_id,
+            )
         finally:
             self._running -= 1
             if job is not None:
-                job.cleanup()
+                await asyncio.to_thread(job.cleanup)

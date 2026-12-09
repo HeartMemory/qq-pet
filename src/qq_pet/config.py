@@ -336,7 +336,7 @@ def _warn_legacy_keys(raw: dict) -> None:
 
 
 def _load_media_forward(raw: dict) -> MediaForwardConfig:
-    # [media_forward] 段：全局键 + video / images 两个子表
+    # [media_forward] 段：全局键 + video / images / text / audio 四个子表
     default = MediaForwardConfig()
     _warn_legacy_keys(raw)
     return MediaForwardConfig(

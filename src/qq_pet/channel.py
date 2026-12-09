@@ -79,7 +79,7 @@ class Channel:
         return raw if isinstance(raw, int) else None
 
     def _is_allowed(self, message_type: ChatType, chat_id: int) -> bool:
-        # 私聊看主人与名单，群聊看群白名单
+        # 私聊：主人只看 allow_owner，其他人看 enabled + 名单；群聊看群白名单
         if message_type == "private":
             if self.settings.private.allow_owner and chat_id == self.settings.env.owner_uin:
                 return True

@@ -17,7 +17,7 @@ URI = "ws://127.0.0.1:3001/"
 CONNECT_TIMEOUT_S = 10
 WAITER_TIMEOUT_S = 20
 _EVENT_END = dict()  # 用于标记事件队列结束
-FORWARD_NODES_KEY = "messages"  # SnowLuma 用 messages，NapCat 用 message
+FORWARD_NODES_KEY = "messages"  # 合并转发的节点键，SnowLuma 实测就是 messages
 SEND_ACTION = {"private": "send_private_msg", "group": "send_group_msg"}
 SEND_FORWARD_ACTION = {
     "private": "send_private_forward_msg",

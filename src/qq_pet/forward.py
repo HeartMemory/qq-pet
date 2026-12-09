@@ -1,5 +1,6 @@
 # 合并转发节点组装：文字卡 / 封面 / 图片 / 视频 / 语音
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -58,9 +59,9 @@ def _image_node(path: Path, summary: str, nickname: str, pet_uin: int) -> dict:
     return _node([segment], nickname, pet_uin)
 
 
-def _cover_path(job: MediaJob) -> Path | None:
-    # 封面下到工作目录，取不到只 warn 不报错
-    if not job.cover_url:
+def _fetch_cover(job: MediaJob) -> Path | None:
+    # 同步下载封面到任务目录，由调用方丢进线程池跑，别堵事件循环
+    if not job.cover_url or job.work_dir is None:
         return None
     raw = fetch_bytes(job.cover_url)
     if not raw:
@@ -80,7 +81,7 @@ def _chunks(text: str, size: int) -> list[str]:
     return [text[index : index + size] for index in range(0, len(text), size)]
 
 
-def build_nodes(
+async def build_nodes(
     job: MediaJob,
     config: MediaForwardConfig,
     *,
@@ -102,7 +103,7 @@ def build_nodes(
 
     if job.kind == KIND_VIDEO:
         if config.video.cover:
-            cover = _cover_path(job)
+            cover = await asyncio.to_thread(_fetch_cover, job)
             if cover is not None:
                 nodes.append(_image_node(cover, "[封面]", nickname, pet_uin))
         if config.video.include and job.video_path is not None:

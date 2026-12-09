@@ -1,6 +1,6 @@
 [project]
 name = "qq-pet"
-version = "0.2.0"
+version = "0.2.1"
 description = "把 QQ 里分享的 B 站 / 抖音视频链接解析下来，以合并转发的形式发回去（OneBot v11）"
 readme = "README.md"
 license = "MIT"

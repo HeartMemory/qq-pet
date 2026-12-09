@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from parsehub import ParseHub
+from parsehub import InvalidUrlError, ParseHub, UnknownPlatform, UnsupportedError
 from parsehub.types import AniRef, ImageRef, LivePhotoRef, MusicRef, VideoRef
 
 from .config import REPO_ROOT, MediaForwardConfig
@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 
 MILLISECONDS_THRESHOLD = 86_400
 MIN_MEDIA_BYTES = 10 * 1024
+REASON_UNSUPPORTED = "unsupported"  # 链接类型不支持（直播间 / 番剧 / 主页等），用户换一条就能解决
+REASON_FAILED = "failed"  # 我们这边的问题（超时 / 解析库出错 / 取不到内容），用户做什么都没用
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".flv", ".webm", ".mkv"}
 AUDIO_SUFFIXES = {".m4a", ".mp3", ".wav", ".flac", ".aac", ".ogg", ".amr", ".silk"}
@@ -39,10 +41,12 @@ class MediaJob:
     video_path: Path | None = None
     audio_path: Path | None = None
     image_paths: list[Path] = field(default_factory=list)
-    work_dir: Path = field(default_factory=Path)
+    work_dir: Path | None = None
 
     def cleanup(self) -> None:
-        # 删掉这次任务的临时目录，删不掉也不算错
+        # 删掉这次任务的临时目录；没设过就什么都不删（默认值曾是 Path()，等于清空当前目录）
+        if self.work_dir is None:
+            return
         shutil.rmtree(self.work_dir, ignore_errors=True)
 
 
@@ -159,22 +163,27 @@ async def prepare(
     *,
     proxy: str | None = None,
     download: bool = True,
-) -> MediaJob | None:
-    # 解析 + 下载，任何一步失败都删目录并返回 None，从不抛
+) -> tuple[MediaJob | None, str]:
+    # 解析 + 下载，任何一步失败都删目录并返回 (None, 原因)，从不抛
     work_dir = _make_work_dir(config)
 
     try:
         result = await asyncio.wait_for(
             ParseHub().parse(link.url, proxy=proxy), timeout=config.parse_timeout_seconds
         )
+    except (InvalidUrlError, UnknownPlatform, UnsupportedError) as exc:
+        # 这三类都是「这条链接本身不行」，用户换一条就能解决
+        log.info("不支持的链接：%s | %s: %s", link.url, type(exc).__name__, exc)
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return None, REASON_UNSUPPORTED
     except TimeoutError:
         log.warning("解析超时（%ss）：%s", config.parse_timeout_seconds, link.url)
         shutil.rmtree(work_dir, ignore_errors=True)
-        return None
+        return None, REASON_FAILED
     except Exception as exc:
         log.warning("解析失败：%s | %s: %s", link.url, type(exc).__name__, exc)
         shutil.rmtree(work_dir, ignore_errors=True)
-        return None
+        return None, REASON_FAILED
 
     title = result.title or ""
     text = (result.content or "").strip()
@@ -184,14 +193,17 @@ async def prepare(
 
     if not download:
         kind = KIND_TEXT if text else KIND_IMAGES
-        return MediaJob(
-            link=link,
-            title=title,
-            text=text,
-            kind=kind,
-            duration_s=duration_s,
-            cover_url=cover_url,
-            work_dir=work_dir,
+        return (
+            MediaJob(
+                link=link,
+                title=title,
+                text=text,
+                kind=kind,
+                duration_s=duration_s,
+                cover_url=cover_url,
+                work_dir=work_dir,
+            ),
+            "",
         )
 
     paths: list[Path] = []
@@ -204,11 +216,11 @@ async def prepare(
         except TimeoutError:
             log.warning("下载超时（%ss）：%s", config.download_timeout_seconds, link.url)
             shutil.rmtree(work_dir, ignore_errors=True)
-            return None
+            return None, REASON_FAILED
         except Exception as exc:
             log.warning("下载失败：%s | %s: %s", link.url, type(exc).__name__, exc)
             shutil.rmtree(work_dir, ignore_errors=True)
-            return None
+            return None, REASON_FAILED
         paths = _collect_paths(downloaded.media)
 
     videos, audios, images = _split_by_suffix(paths)
@@ -255,7 +267,7 @@ async def prepare(
     else:
         log.warning("解析结果里没有可用内容（%s）：%s", type(result).__name__, link.url)
         shutil.rmtree(work_dir, ignore_errors=True)
-        return None
+        return None, REASON_FAILED
 
     log.info(
         "解析完成：%s | kind=%s | 图 %d | 视频 %d | 音频 %d | 正文 %d 字",
@@ -266,4 +278,4 @@ async def prepare(
         1 if job.audio_path else 0,
         len(job.text),
     )
-    return job
+    return job, ""

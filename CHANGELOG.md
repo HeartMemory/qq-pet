@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
+### Fixed
+
+- `MediaJob` 没设 `work_dir` 时清理会删掉当前目录，现在默认不删
+- 封面下载挪到线程池：解析带封面的视频期间不再卡住收消息
+- 临时目录清理同样挪到线程池，删大视频不再阻塞主循环
+- 失败提示分两档：链接类型不支持（直播间 / 番剧 / UP 主页）会说明只支持视频 / 图集 / 图文 / 音乐；其余失败（超时、下载失败、网关拒收、断线）统一一句话，原因只进日志
+
+### Changed
+
+- 启动横幅：`private.enabled = false` 但主人放行时显示「私聊仅主人可用」，不再误报「私聊已关闭」
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
@@ -54,7 +67,8 @@
 - 日志同时写控制台与 `logs/qq-pet.log`（1 MB × 3 份滚动）
 - 双击启动：`启动.bat` / `run.bat` / `start-hidden.vbs`
 
-[Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HeartMemory/qq-pet/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/HeartMemory/qq-pet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/HeartMemory/qq-pet/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/HeartMemory/qq-pet/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/HeartMemory/qq-pet/compare/v0.1.0...v0.1.1

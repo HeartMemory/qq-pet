@@ -26,7 +26,7 @@
 
 ### 普通使用（Windows，不用敲命令）
 
-1. 下载 Release 里的 `qq-pet-v0.2.0.zip`，解压到任意目录（路径尽量别带空格）
+1. 下载 Release 里的 `qq-pet-v0.2.1.zip`，解压到任意目录（路径尽量别带空格）
 2. **双击 `启动.bat`**
    - 第一次运行会提示：已从模板生成 `.env`，请先填好再启动
    - 编辑 `.env`，至少填三项：`PET_WS_TOKEN` / `PET_UIN` / `OWNER_UIN`
@@ -102,11 +102,13 @@ uv run qq-pet
 
 ```
 roles/default/
-  card.toml     # name（转发节点显示的昵称）+ [wording] 四组话术池
+  card.toml     # name（转发节点显示的昵称）+ [wording] 五组话术池
   persona.md    # 人格正文；当前版本不读（接自动回话后才用）
 ```
 
-`card.toml` 里四组话术：`video_parsing`（开始处理）/ `video_queued`（排队）/ `video_duplicate`（重复链接）/ `video_parse_failed`（失败）。每组是数组，随机取一句；没有的键退回内置默认句。
+`card.toml` 里五组话术：`video_parsing`（开始处理）/ `video_queued`（排队）/ `video_duplicate`（重复链接）/ `video_parse_failed`（链接类型不支持，比如直播间 / 番剧）/ `video_failed`（其他失败，统一一句）。每组是数组，随机取一句；没有的键退回内置默认句。
+
+原则：**用户能改的才细说，其他失败只给一句统一的「没弄成」**——解析超时、下载失败、网关拒收这些原因只进日志，用户在群里帮不上忙。
 
 想做自己的角色卡：复制 `roles/default/` 成 `roles/你的名字/`，再把 `config.toml` 的 `general.character` 改成那个名字。个人卡默认不入库。
 

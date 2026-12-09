@@ -82,12 +82,14 @@ async def _startup_banner(gateway: Gateway, settings: Settings) -> None:
     else:
         group_note = "群聊已关闭"
 
-    if not settings.private.enabled:
-        private_note = "私聊已关闭"
-    elif settings.private.allow_owner:
+    if settings.private.enabled:
         private_note = f"私聊白名单 {len(settings.private.allowed)} 人（主人另计）"
+        if not settings.private.allow_owner:
+            private_note = f"私聊白名单 {len(settings.private.allowed)} 人（主人不放行）"
+    elif settings.private.allow_owner:
+        private_note = "私聊仅主人可用"
     else:
-        private_note = f"私聊白名单 {len(settings.private.allowed)} 人（主人不放行）"
+        private_note = "私聊已关闭"
 
     log.info(
         "启动完成：%s（%s）| %s | %s | Ctrl+C 退出",
